@@ -1,109 +1,150 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import React, { useEffect, useMemo, useState } from "react";
+import { useParams } from "next/navigation";
+import Link from "next/link";
+import { parseFeedbackPayload, parseMockInterviewResp } from "../../../../../lib/interview-utils";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ChevronDown,
+  Download,
+  Printer,
+  Sparkles,
+  TrendingUp,
+} from "lucide-react";
 
-function Feedback() {
+function FeedbackPage() {
+  const params = useParams();
+  const mockId = params?.interviewid;
+
+  const [interview, setInterview] = useState(null);
   const [feedbackData, setFeedbackData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [expandedItems, setExpandedItems] = useState({});
-  const [overallRating, setOverallRating] = useState(0);
-  const params = useParams();
+  const [expandedItems, setExpandedItems] = useState({ 0: true });
 
   useEffect(() => {
-    const fetchFeedback = async () => {
+    if (!mockId) return;
+
+    const fetchAll = async () => {
       try {
-        const mockId = params.interviewid;
-        console.log('=== FEEDBACK PAGE DEBUG ===');
-        console.log('Interview ID from params:', mockId);
-        console.log('Full params object:', params);
-        
-        // Fetch user answers from the database
-        const apiUrl = `/api/user-answers?mockId=${mockId}`;
-        console.log('API URL:', apiUrl);
-        
-        const response = await fetch(apiUrl);
-        const result = await response.json();
-        
-        console.log('API Response:', result);
-        console.log('Response success:', result.success);
-        console.log('Response data length:', result.data?.length);
-        
-        if (!result.success || !result.data || result.data.length === 0) {
-          console.log('No data found or API error');
-          setError(`No interview answers found for ID: ${mockId}. Please complete the interview by recording answers to all questions first.`);
-          setLoading(false);
+        setLoading(true);
+        const [ansRes, intRes] = await Promise.all([
+          fetch(`/api/user-answers?mockId=${encodeURIComponent(mockId)}`),
+          fetch(`/api/mock-interview/${encodeURIComponent(mockId)}`),
+        ]);
+
+        const ansJson = await ansRes.json();
+        const intJson = await intRes.json();
+
+        const interviewRow = intJson.success ? intJson.data : null;
+        setInterview(interviewRow);
+
+        const { questions } = parseMockInterviewResp(interviewRow?.jsonMockResp);
+        const expectedMap = new Map(questions.map((q) => [q.question, q.answer]));
+
+        if (!ansJson.success || !Array.isArray(ansJson.data) || ansJson.data.length === 0) {
+          setError(
+            "No recorded answers found for this interview yet. Complete at least one question to view your report."
+          );
           return;
         }
 
-        const userAnswers = result.data;
-        
-        // Calculate overall rating
-        console.log('=== RATING CALCULATION DEBUG ===');
-        userAnswers.forEach((item, index) => {
-          console.log(`Answer ${index + 1}: rating = "${item.rating}", type = ${typeof item.rating}, parsed = ${parseInt(item.rating) || 0}`);
+        const formatted = ansJson.data.map((item, idx) => {
+          const parsed = parseFeedbackPayload(item.geminiFeedback, item.rating);
+          const expected =
+            expectedMap.get(item.question) ||
+            "A comprehensive answer covers core concepts, concrete production examples, edge cases, and architectural trade-offs.";
+
+          return {
+            id: item.id || idx,
+            question: item.question,
+            userAnswer: item.userAnswer,
+            correctAnswer: expected,
+            rating: Number(item.rating) || 0,
+            ...parsed,
+          };
         });
-        
-        const totalRating = userAnswers.reduce((sum, item) => {
-          const rating = Number(item.rating) || 0;
-          return sum + rating;
-        }, 0);
-        const avgRating = userAnswers.length > 0 ? Math.round(totalRating / userAnswers.length) : 0;
-        
-        console.log('Total rating:', totalRating);
-        console.log('Average rating:', avgRating);
-        console.log('Number of answers:', userAnswers.length);
-        
-        setOverallRating(avgRating);
-        
-        // Format data for display - using real database data
-        const formattedData = userAnswers.map((item, index) => ({
-          id: index,
-          question: item.question,
-          userAnswer: item.userAnswer,
-          correctAnswer: `A comprehensive answer should include: proper implementation details, best practices, security considerations, and practical examples. For technical questions, mention specific technologies, frameworks, and methodologies relevant to the topic.`,
-          rating: Number(item.rating) || 0,
-          feedback: item.geminiFeedback || "No feedback available for this answer."
-        }));
-        
-        setFeedbackData(formattedData);
+
+        setFeedbackData(formatted);
       } catch (err) {
-        console.error('Error fetching feedback:', err);
-        setError('Failed to fetch feedback. Please try again later.');
+        console.error("Error loading feedback:", err);
+        setError("Failed to load feedback report.");
       } finally {
         setLoading(false);
       }
     };
 
-    fetchFeedback();
-  }, [params.interviewid]);
+    fetchAll();
+  }, [mockId]);
 
-  const toggleExpanded = (id) => {
-    setExpandedItems(prev => ({
-      ...prev,
-      [id]: !prev[id]
-    }));
+  const summary = useMemo(() => {
+    if (!feedbackData.length) {
+      return { overall: 0, technical: 0, clarity: 0, depth: 0 };
+    }
+    const avg = (key) =>
+      feedbackData.reduce((sum, item) => sum + (Number(item[key]) || 0), 0) /
+      feedbackData.length;
+
+    return {
+      overall: avg("rating"),
+      technical: avg("technicalAccuracy"),
+      clarity: avg("clarity"),
+      depth: avg("depth"),
+    };
+  }, [feedbackData]);
+
+  const toggleExpanded = (idx) => {
+    setExpandedItems((prev) => ({ ...prev, [idx]: !prev[idx] }));
   };
 
-  const getRatingColor = (rating) => {
-    if (rating >= 8) return 'bg-emerald-500';
-    if (rating >= 6) return 'bg-yellow-500';
-    return 'bg-red-500';
+  const handleDownloadMarkdown = () => {
+    const lines = [
+      `# AI Mocker — Interview Feedback Report`,
+      `Role: ${interview?.jobPosition || "Mock Interview"}`,
+      `Overall Score: ${summary.overall.toFixed(1)} / 10`,
+      `- Technical Accuracy: ${summary.technical.toFixed(1)} / 10`,
+      `- Clarity & Structure: ${summary.clarity.toFixed(1)} / 10`,
+      `- Depth & Examples: ${summary.depth.toFixed(1)} / 10`,
+      "",
+      ...feedbackData.flatMap((item, idx) => [
+        `## Q${idx + 1}: ${item.question}`,
+        `**Score:** ${item.rating}/10`,
+        `**Your Answer:** ${item.userAnswer}`,
+        `**Reference Answer:** ${item.correctAnswer}`,
+        `**Feedback:** ${item.feedback}`,
+        "",
+      ]),
+    ];
+
+    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `interview-report-${mockId}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
-  const getRatingBadgeColor = (rating) => {
-    if (rating >= 8) return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-600';
-    if (rating >= 6) return 'bg-yellow-50 text-yellow-700 border-yellow-200 dark:bg-yellow-900/30 dark:text-yellow-300 dark:border-yellow-600';
-    return 'bg-red-50 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-600';
+  const scoreBadgeClass = (score) => {
+    if (score >= 8) {
+      return "border-[var(--grok-success)]/40 text-[var(--grok-success)]";
+    }
+    if (score >= 6) {
+      return "border-[var(--grok-warn)]/40 text-[var(--grok-warn)]";
+    }
+    return "border-[var(--grok-danger)]/40 text-[var(--grok-danger)]";
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <div className="text-center">
-          <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-gray-600 dark:text-slate-300">Loading feedback...</p>
+          <div className="mx-auto mb-3 h-7 w-7 animate-spin rounded-full border-2 border-[var(--grok-text-primary)] border-t-transparent" />
+          <p className="text-[13px] text-[var(--grok-text-secondary)]">
+            Compiling your rubric report...
+          </p>
         </div>
       </div>
     );
@@ -111,143 +152,236 @@ function Feedback() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center p-4">
-        <div className="bg-white rounded-lg shadow-sm border p-8 text-center max-w-md dark:bg-slate-800 dark:border-slate-600">
-          <div className="w-12 h-12 bg-red-50 rounded-lg flex items-center justify-center mx-auto mb-4 dark:bg-red-900/20">
-            <svg className="w-6 h-6 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
-            </svg>
-          </div>
-          <h3 className="text-lg font-semibold text-gray-900 mb-2 dark:text-slate-100">No Results Found</h3>
-          <p className="text-gray-600 mb-6 text-sm dark:text-slate-300">{error}</p>
-          <button
-            onClick={() => window.location.href = '/dashboard'}
-            className="bg-gray-900 hover:bg-gray-800 text-white px-6 py-2.5 rounded-lg transition-colors text-sm font-medium dark:bg-slate-700 dark:hover:bg-slate-600"
+      <div className="grok-card mx-auto max-w-md p-8 text-center">
+        <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-[var(--grok-text-primary)]">
+          No Answers Yet
+        </h2>
+        <p className="mt-2 text-[14px] leading-[22px] text-[var(--grok-text-secondary)]">
+          {error}
+        </p>
+        <div className="mt-6 flex justify-center gap-3">
+          <Link
+            href={`/dashboard/interview/${mockId}/start`}
+            className="grok-btn-primary px-4 py-2 text-[13px]"
           >
-            Back to Dashboard
-          </button>
+            Resume Interview
+          </Link>
+          <Link
+            href="/dashboard"
+            className="grok-btn-secondary px-4 py-2 text-[13px]"
+          >
+            Dashboard
+          </Link>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
-      <div className="max-w-4xl mx-auto py-12 px-4">
-        {/* Header Section */}
-        <div className="text-center mb-12">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-emerald-100 rounded-lg mb-6 dark:bg-emerald-900/30">
-            <svg className="w-8 h-8 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-          
-          <h1 className="text-3xl font-bold text-gray-900 mb-2 dark:text-slate-100">Interview Complete</h1>
-          <p className="text-gray-600 mb-8 dark:text-slate-300">Here's your detailed performance feedback</p>
-          
-          {/* Overall Rating Card */}
-          <div className="inline-flex items-center gap-4 bg-white rounded-lg shadow-sm border px-6 py-4 mb-8 dark:bg-slate-800 dark:border-slate-600">
-            <span className="text-gray-700 font-medium dark:text-slate-200">Overall Score:</span>
-            <div className="flex items-center gap-2">
-              <div className={`w-3 h-3 rounded-full ${getRatingColor(overallRating)}`}></div>
-              <span className="text-2xl font-bold text-gray-900 dark:text-slate-100">{overallRating}/10</span>
-            </div>
-          </div>
-          
-          <p className="text-gray-500 text-sm max-w-2xl mx-auto dark:text-slate-400">
-            Review each question below to understand your performance and areas for improvement
+    <div className="mx-auto max-w-5xl space-y-6">
+      {/* Header & Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <Link
+            href="/dashboard"
+            className="mb-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--grok-text-secondary)] transition-colors hover:text-[var(--grok-text-primary)]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Dashboard
+          </Link>
+          <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-[var(--grok-text-primary)] sm:text-[28px]">
+            Performance Report{interview?.jobPosition ? ` — ${interview.jobPosition}` : ""}
+          </h1>
+          <p className="mt-1 text-[14px] text-[var(--grok-text-secondary)]">
+            Multi-dimensional evaluation across{" "}
+            <span className="font-mono text-[var(--grok-text-primary)]">
+              {feedbackData.length}
+            </span>{" "}
+            answered question{feedbackData.length === 1 ? "" : "s"}.
           </p>
         </div>
 
-        {/* Questions List */}
-        <div className="space-y-4">
-          {feedbackData.map((item, index) => (
-            <div key={item.id} className="bg-white rounded-lg shadow-sm border hover:shadow-md transition-shadow duration-200 dark:bg-slate-800 dark:border-slate-600">
-              {/* Question Header - Clickable */}
+        <div className="flex items-center gap-2.5 print:hidden">
+          <button
+            type="button"
+            onClick={handleDownloadMarkdown}
+            className="grok-btn-secondary px-4 py-2 text-[13px]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export .md
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="grok-btn-primary px-4 py-2 text-[13px]"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            Print / PDF
+          </button>
+        </div>
+      </div>
+
+      {/* Overall Score & 3-Axis Rubric */}
+      <div className="grok-card grid gap-6 p-6 lg:grid-cols-12">
+        <div className="flex flex-col justify-center border-b border-[var(--grok-border-tertiary)] pb-5 lg:col-span-4 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-6">
+          <div className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--grok-accent)]">
+            <TrendingUp className="h-4 w-4" />
+            Overall Score
+          </div>
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="font-mono text-[36px] font-semibold leading-none text-[var(--grok-text-primary)]">
+              {summary.overall.toFixed(1)}
+            </span>
+            <span className="font-mono text-[16px] text-[var(--grok-text-tertiary)]">
+              / 10
+            </span>
+          </div>
+          <p className="mt-2.5 text-[13px] leading-[20px] text-[var(--grok-text-secondary)]">
+            {summary.overall >= 8
+              ? "Strong performance—ready for live loops."
+              : summary.overall >= 6
+              ? "Solid foundation—sharpen depth and concrete examples."
+              : "Keep practicing—focus on structure and technical specifics."}
+          </p>
+        </div>
+
+        <div className="grid gap-3.5 sm:grid-cols-3 lg:col-span-8 lg:pl-2">
+          {[
+            { label: "Technical Accuracy", val: summary.technical },
+            { label: "Clarity & Structure", val: summary.clarity },
+            { label: "Depth & Examples", val: summary.depth },
+          ].map((axis) => (
+            <div
+              key={axis.label}
+              className="rounded-[12px] border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] p-4"
+            >
+              <span className="text-[12px] font-medium text-[var(--grok-text-secondary)]">
+                {axis.label}
+              </span>
+              <p className="mt-1.5 font-mono text-[22px] font-semibold text-[var(--grok-text-primary)]">
+                {axis.val.toFixed(1)}
+                <span className="text-[13px] font-normal text-[var(--grok-text-tertiary)]">
+                  /10
+                </span>
+              </p>
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--grok-surface-hover)]">
+                <div
+                  className="h-full rounded-full bg-[var(--grok-accent)] transition-all duration-300"
+                  style={{ width: `${Math.min(100, axis.val * 10)}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Question-by-Question Breakdown */}
+      <div className="space-y-3">
+        {feedbackData.map((item, idx) => {
+          const isOpen = Boolean(expandedItems[idx]);
+          return (
+            <div key={item.id} className="grok-panel overflow-hidden">
               <button
-                onClick={() => toggleExpanded(item.id)}
-                className="w-full px-6 py-4 text-left hover:bg-gray-50 transition-colors duration-150 flex items-center justify-between dark:hover:bg-slate-700"
+                type="button"
+                onClick={() => toggleExpanded(idx)}
+                className="grok-row flex w-full items-center justify-between gap-4 p-5 text-left"
               >
-                <div className="flex items-center gap-4 flex-1">
-                  <div className="w-8 h-8 bg-gray-100 text-gray-700 rounded-lg flex items-center justify-center font-semibold text-sm dark:bg-slate-700 dark:text-slate-200">
-                    {index + 1}
-                  </div>
-                  <span className="text-gray-900 font-medium dark:text-slate-100">
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] font-mono text-[12px] font-medium text-[var(--grok-text-secondary)]">
+                    {idx + 1}
+                  </span>
+                  <span className="text-[14px] font-medium leading-[22px] text-[var(--grok-text-primary)] sm:text-[15px]">
                     {item.question}
                   </span>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span className={`px-3 py-1 rounded-full text-sm font-medium border ${getRatingBadgeColor(item.rating)}`}>
+
+                <div className="flex shrink-0 items-center gap-3">
+                  <span
+                    className={`grok-pill px-2.5 py-0.5 font-mono text-[12px] font-semibold ${scoreBadgeClass(
+                      item.rating
+                    )}`}
+                  >
                     {item.rating}/10
                   </span>
-                  <svg
-                    className={`w-5 h-5 text-gray-400 transition-transform duration-200 ${
-                      expandedItems[item.id] ? 'rotate-180' : ''
+                  <ChevronDown
+                    className={`h-4 w-4 text-[var(--grok-text-tertiary)] transition-transform duration-150 ${
+                      isOpen ? "rotate-180" : ""
                     }`}
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
+                  />
                 </div>
               </button>
 
-              {/* Expanded Content */}
-              {expandedItems[item.id] && (
-                <div className="px-6 pb-6 border-t border-gray-100 dark:border-slate-600">
-                  <div className="pt-6 space-y-6">
-                    {/* Your Answer */}
-                    <div>
-                      <div className="flex items-center gap-2 mb-3">
-                        <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                        <h4 className="font-semibold text-gray-900 dark:text-slate-100">Your Answer</h4>
-                      </div>
-                      <div className="bg-blue-50 rounded-lg p-4 border-l-4 border-blue-500 dark:bg-blue-900/20 dark:border-blue-400">
-                        <p className="text-gray-700 leading-relaxed dark:text-slate-200">{item.userAnswer}</p>
-                      </div>
+              {isOpen && (
+                <div className="space-y-4 border-t border-[var(--grok-border-tertiary)] p-5">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="rounded-[12px] border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] p-4">
+                      <h4 className="mb-1.5 text-[12px] font-semibold text-[var(--grok-text-secondary)]">
+                        Your Answer
+                      </h4>
+                      <p className="whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--grok-text-primary)]">
+                        {item.userAnswer}
+                      </p>
                     </div>
 
-                    {/* Correct Answer */}
-                    <div>
-                      <div className="flex items-center gap-2 mb-3">
-                        <div className="w-2 h-2 bg-emerald-500 rounded-full"></div>
-                        <h4 className="font-semibold text-gray-900 dark:text-slate-100">Model Answer</h4>
-                      </div>
-                      <div className="bg-emerald-50 rounded-lg p-4 border-l-4 border-emerald-500 dark:bg-emerald-900/20 dark:border-emerald-400">
-                        <p className="text-gray-700 leading-relaxed dark:text-slate-200">{item.correctAnswer}</p>
-                      </div>
+                    <div className="rounded-[12px] border border-[var(--grok-success)]/30 bg-[var(--grok-surface-elevated)] p-4">
+                      <h4 className="mb-1.5 text-[12px] font-semibold text-[var(--grok-success)]">
+                        Reference Expected Answer
+                      </h4>
+                      <p className="text-[14px] leading-[22px] text-[var(--grok-text-secondary)]">
+                        {item.correctAnswer}
+                      </p>
                     </div>
+                  </div>
 
-                    {/* Feedback */}
-                    <div>
-                      <div className="flex items-center gap-2 mb-3">
-                        <div className="w-2 h-2 bg-amber-500 rounded-full"></div>
-                        <h4 className="font-semibold text-gray-900 dark:text-slate-100">Feedback</h4>
-                      </div>
-                      <div className="bg-amber-50 rounded-lg p-4 border-l-4 border-amber-500 dark:bg-amber-900/20 dark:border-amber-400">
-                        <p className="text-gray-700 leading-relaxed dark:text-slate-200">{item.feedback}</p>
-                      </div>
+                  <div className="rounded-[12px] border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] p-4">
+                    <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--grok-accent)]">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      AI Coach Feedback
                     </div>
+                    <p className="text-[14px] leading-[22px] text-[var(--grok-text-primary)]">
+                      {item.feedback}
+                    </p>
+
+                    {(item.strengths?.length > 0 || item.improvements?.length > 0) && (
+                      <div className="mt-4 grid gap-4 border-t border-[var(--grok-border-tertiary)] pt-3.5 sm:grid-cols-2">
+                        {item.strengths?.length > 0 && (
+                          <div>
+                            <h5 className="mb-1.5 text-[12px] font-semibold text-[var(--grok-success)]">
+                              Strengths
+                            </h5>
+                            <ul className="space-y-1.5 text-[13px] leading-[20px] text-[var(--grok-text-secondary)]">
+                              {item.strengths.map((s, i) => (
+                                <li key={i} className="flex items-start gap-2">
+                                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--grok-success)]" />
+                                  <span>{s}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {item.improvements?.length > 0 && (
+                          <div>
+                            <h5 className="mb-1.5 text-[12px] font-semibold text-[var(--grok-warn)]">
+                              Areas to Improve
+                            </h5>
+                            <ul className="list-disc space-y-1.5 pl-4 text-[13px] leading-[20px] text-[var(--grok-text-secondary)]">
+                              {item.improvements.map((imp, i) => (
+                                <li key={i}>{imp}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
             </div>
-          ))}
-        </div>
-
-        {/* Footer Actions */}
-        <div className="text-center mt-12">
-          <button
-            onClick={() => window.location.href = '/dashboard'}
-            className="bg-gray-900 hover:bg-gray-800 text-white px-8 py-3 rounded-lg transition-colors duration-200 font-medium dark:bg-slate-700 dark:hover:bg-slate-600"
-          >
-            Back to Dashboard
-          </button>
-        </div>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-export default Feedback;
+export default FeedbackPage;

@@ -1,14 +1,28 @@
 import { NextResponse } from 'next/server';
 import { db } from '../../../utils/db';
 import { MockInterview } from '../../../utils/schema';
+import { desc, eq } from 'drizzle-orm';
 
-export async function GET() {
+export async function GET(request) {
   try {
-    const allInterviews = await db.select().from(MockInterview);
-    return NextResponse.json({ 
+    const { searchParams } = new URL(request.url);
+    const email = searchParams.get('email');
+
+    const interviews = email
+      ? await db
+          .select()
+          .from(MockInterview)
+          .where(eq(MockInterview.createdBy, email))
+          .orderBy(desc(MockInterview.createdAt))
+      : await db
+          .select()
+          .from(MockInterview)
+          .orderBy(desc(MockInterview.createdAt));
+
+    return NextResponse.json({
       success: true,
-      data: allInterviews,
-      message: 'Interviews retrieved successfully'
+      data: interviews,
+      message: 'Interviews retrieved successfully',
     });
   } catch (error) {
     console.error('Error fetching interviews:', error);
@@ -21,12 +35,8 @@ export async function GET() {
 
 export async function POST(request) {
   try {
-    console.log('API route called - saving interview');
-    
     const body = await request.json();
-    console.log('Request body received:', body);
 
-    // Validate required fields
     if (!body.jobPosition || !body.jobDescription || !body.jobExperience || !body.userEmail) {
       return NextResponse.json(
         { success: false, error: 'Missing required fields' },
@@ -34,29 +44,35 @@ export async function POST(request) {
       );
     }
 
-    // Save to database
-    const newInterview = await db.insert(MockInterview).values({
-      mockId: `mock_${Date.now()}`, // Generate a unique mock ID
-      jsonMockResp: JSON.stringify(body.interviewQuestions),
-      jobPosition: body.jobPosition,
-      jobDesc: body.jobDescription,
-      jobExperience: body.jobExperience,
-      createdBy: body.userEmail,
-      createdAt: new Date().toISOString()
-    }).returning();
+    const payloadToStore = body.metadata
+      ? {
+          metadata: body.metadata,
+          questions: Array.isArray(body.interviewQuestions) ? body.interviewQuestions : [],
+        }
+      : body.interviewQuestions;
 
-    console.log('Interview saved successfully:', newInterview);
+    const newInterview = await db
+      .insert(MockInterview)
+      .values({
+        mockId: `mock_${Date.now()}`,
+        jsonMockResp: JSON.stringify(payloadToStore),
+        jobPosition: body.jobPosition,
+        jobDesc: body.jobDescription,
+        jobExperience: body.jobExperience,
+        createdBy: body.userEmail,
+        createdAt: new Date().toISOString(),
+      })
+      .returning();
 
-    return NextResponse.json({ 
-      success: true, 
+    return NextResponse.json({
+      success: true,
       message: 'Interview saved successfully',
-      data: newInterview[0] // Return the saved interview with its ID
+      data: newInterview[0],
     });
   } catch (error) {
-    console.error('Error in API route:', error);
-    console.error('Error stack:', error.stack);
+    console.error('Error in POST /api/interviews:', error);
     return NextResponse.json(
-      { success: false, error: error.message, details: error.stack },
+      { success: false, error: error.message },
       { status: 500 }
     );
   }

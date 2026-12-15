@@ -1,254 +1,361 @@
 "use client";
+
 import React, { useState } from "react";
-import { Button } from "../../../components/ui/button";
-import { generateInterviewQuestions } from "../../../utils/GeminiAi";
-import { useUser } from "@clerk/nextjs";
+import { useSafeUser as useUser } from "../../../lib/use-safe-user";
 import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
+import { FileText, Plus, Sparkles, Upload, X } from "lucide-react";
+
+const INTERVIEW_TYPES = ["Mixed", "Technical", "Behavioral", "System Design"];
+const DIFFICULTIES = ["Junior", "Mid-Level", "Senior", "Staff"];
+const TOTAL_QUESTIONS = 17;
 
 function AddNewInterview() {
-  /* ------------------------------------------------------------------ */
-  /* state                                                              */
-  /* ------------------------------------------------------------------ */
   const [formOpen, setFormOpen] = useState(false);
   const [jobPosition, setJobPosition] = useState("");
   const [jobDescription, setJobDescription] = useState("");
   const [jobExperience, setJobExperience] = useState("");
+  const [interviewType, setInterviewType] = useState("Mixed");
+  const [difficulty, setDifficulty] = useState("Mid-Level");
+  const [resumeContext, setResumeContext] = useState("");
+  const [resumeFileName, setResumeFileName] = useState("");
+  const [parsingResume, setParsingResume] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const { user } = useUser();
   const router = useRouter();
 
-  /* ------------------------------------------------------------------ */
-  /* submit                                                             */
-  /* ------------------------------------------------------------------ */
-  const onSubmit = async (e) => {
-    e.preventDefault();
-    setIsLoading(true);
+  const handleResumeUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-    const prompt = `
-      You are a helpful assistant that can help me with my job interviewing.
-      I am interviewing for a ${jobPosition} position.
-      The job description is ${jobDescription}.
-      I have ${jobExperience} years of experience.
-    `;
+    const isPdf =
+      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    const maxBytes = isPdf ? 4 * 1024 * 1024 : 512 * 1024;
+    if (file.size > maxBytes) {
+      toast.error(
+        isPdf
+          ? "Please upload a PDF file under 4 MB."
+          : "Please upload a text/markdown file under 512 KB."
+      );
+      return;
+    }
 
+    setParsingResume(true);
     try {
-      const questions = await generateInterviewQuestions(prompt);
-
-      if (questions && user?.primaryEmailAddress?.emailAddress) {
-        const save = await fetch("/api/interviews", {
+      if (isPdf) {
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch("/api/parse-resume", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            interviewQuestions: questions,
-            jobPosition,
-            jobDescription,
-            jobExperience,
-            userEmail: user.primaryEmailAddress.emailAddress,
-          }),
+          body: formData,
         });
-
-        const res = await save.json();
-        if (res.success && res.data?.mockId) {
-          router.push("/interview");
-          return;
+        const data = await res.json();
+        if (!res.ok || !data.success || !data.text?.trim()) {
+          throw new Error(
+            data.error || "Could not extract text from PDF. Please paste your resume highlights."
+          );
         }
+        setResumeContext(data.text.slice(0, 6000));
+        setResumeFileName(data.fileName || file.name);
+        toast.success(`Extracted text from ${data.fileName || file.name}`);
+      } else {
+        const text = await file.text();
+        if (!text.trim()) {
+          throw new Error("The selected file is empty.");
+        }
+        setResumeContext(text.slice(0, 6000));
+        setResumeFileName(file.name);
+        toast.success(`Loaded ${file.name}`);
       }
     } catch (err) {
+      toast.error(err.message || "Could not read file. Try pasting your highlights instead.");
+    } finally {
+      setParsingResume(false);
+      e.target.value = "";
+    }
+  };
+
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    if (!user?.primaryEmailAddress?.emailAddress) {
+      toast.error("Please sign in to create an interview.");
+      return;
+    }
+
+    if (resumeContext.trim().length < 30) {
+      toast.error(
+        "Resume is required: upload a .pdf/.txt/.md file or paste at least 30 characters of your resume."
+      );
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const aiRes = await fetch("/api/ai/generate-questions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jobPosition,
+          jobDescription,
+          jobExperience,
+          interviewType,
+          difficulty,
+          questionCount: TOTAL_QUESTIONS,
+          resumeContext,
+        }),
+      });
+
+      const aiData = await aiRes.json();
+      if (!aiRes.ok || !aiData.success || !Array.isArray(aiData.questions)) {
+        throw new Error(aiData.error || "Failed to generate interview questions.");
+      }
+
+      const saveRes = await fetch("/api/interviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          interviewQuestions: aiData.questions,
+          metadata: {
+            interviewType,
+            difficulty,
+            questionCount: aiData.questions.length,
+            hasResumeContext: true,
+            source: aiData.source,
+          },
+          jobPosition,
+          jobDescription,
+          jobExperience,
+          userEmail: user.primaryEmailAddress.emailAddress,
+        }),
+      });
+
+      const saved = await saveRes.json();
+      if (!saveRes.ok || !saved.success || !saved.data?.mockId) {
+        throw new Error(saved.error || "Failed to save interview.");
+      }
+
+      toast.success("17-question interview ready! Launching setup lobby...");
+      setFormOpen(false);
+      router.push(`/dashboard/interview/${saved.data.mockId}`);
+    } catch (err) {
       console.error("Interview generation error:", err);
+      toast.error(err.message || "Could not create interview.");
     } finally {
       setIsLoading(false);
     }
   };
 
-  /* ------------------------------------------------------------------ */
-  /* UI                                                                 */
-  /* ------------------------------------------------------------------ */
   return (
-    <div className="flex justify-center">
-      <div className="max-w-xl w-full">
-        {/* ---------------- Trigger Card ---------------- */}
-        {!formOpen && (
-        <div
-          onClick={() => setFormOpen(true)}
-          className="group relative cursor-pointer rounded-2xl border-2 border-dashed border-gray-300 
-                     bg-gradient-to-br from-gray-50 to-gray-100 p-8 text-center shadow-sm 
-                     transition-all duration-300 hover:scale-[1.02] hover:border-blue-400 
-                     hover:from-blue-50 hover:to-indigo-50 hover:shadow-lg
-                     dark:border-slate-600 dark:from-slate-800 dark:to-slate-700 
-                     dark:hover:border-blue-400 dark:hover:from-slate-700 dark:hover:to-slate-600"
-        >
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full 
-                          bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg 
-                          transition-transform duration-300 group-hover:scale-110">
-            <svg
-              className="h-8 w-8 text-white"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
+    <div>
+      <button
+        type="button"
+        onClick={() => setFormOpen(true)}
+        className="grok-composer group flex w-full flex-col items-start justify-between gap-4 px-5 py-4 text-left transition-colors hover:border-[var(--grok-border-primary)] sm:flex-row sm:items-center"
+      >
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-card)] text-[var(--grok-text-primary)] transition-transform group-hover:scale-105">
+            <Sparkles className="h-4 w-4 text-[var(--grok-accent)]" />
           </div>
-          <h2 className="mb-1 text-xl font-semibold text-gray-700 
-                         transition-colors duration-300 group-hover:text-blue-600
-                         dark:text-gray-200 dark:group-hover:text-blue-400">
-            Create New Interview
-          </h2>
-          <p className="text-sm text-gray-500 transition-colors duration-300 
-                        group-hover:text-blue-500
-                        dark:text-gray-400 dark:group-hover:text-blue-400">
-            Start practicing with AI-generated questions
-          </p>
+          <div>
+            <h3 className="text-[15px] font-medium text-[var(--grok-text-primary)]">
+              New Mock Interview
+            </h3>
+            <p className="text-[13px] text-[var(--grok-text-secondary)]">
+              Upload your resume for a 17-question loop (10 Technical · 5 Projects · 2 DSA)
+            </p>
+          </div>
         </div>
-      )}
+        <span className="grok-btn-primary shrink-0 px-4 py-2 text-[13px]">
+          <Plus className="h-4 w-4" />
+          Configure Session
+        </span>
+      </button>
 
-      {/* ---------------- Medium Aesthetic Form Modal ---------------- */}
       {formOpen && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/50 px-4">
-          {/* medium-sized modal container */}
-          <div
-            className="relative w-full max-w-lg bg-white rounded-2xl border border-gray-200
-                       shadow-2xl overflow-hidden dark:bg-slate-800 dark:border-slate-600"
-          >
-            {/* Background gradient */}
-            <div className="absolute inset-0 bg-gradient-to-br from-blue-50/30 to-indigo-50/30 pointer-events-none dark:from-slate-900/40 dark:to-blue-900/30"></div>
-            
-            {/* close */}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[var(--grok-radius-overlay)] border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-card)] p-6 shadow-[var(--grok-shadow-lg)] sm:p-7">
             <button
+              type="button"
               aria-label="Close form"
               onClick={() => setFormOpen(false)}
-              className="absolute right-6 top-6 p-2 rounded-full hover:bg-gray-100 transition-colors z-10 dark:hover:bg-slate-700"
+              className="absolute right-5 top-5 rounded-full p-1.5 text-[var(--grok-text-tertiary)] transition-colors hover:bg-[var(--grok-surface-hover)] hover:text-[var(--grok-text-primary)]"
             >
-              <svg className="w-5 h-5 text-gray-400 hover:text-gray-600 dark:text-gray-300 dark:hover:text-gray-100" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
+              <X className="h-4 w-4" />
             </button>
 
-            {/* header */}
-            <div className="relative p-8 pb-6 text-center">
-              <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl 
-                              bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg">
-                <svg
-                  className="h-8 w-8 text-white"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
+            <div className="mb-5">
+              <div className="grok-pill mb-3 px-2.5 py-1 text-[11px] font-medium text-[var(--grok-text-secondary)]">
+                <Sparkles className="h-3 w-3 text-[var(--grok-accent)]" />
+                AI Interview Builder
               </div>
-              <h3 className="text-2xl font-bold text-gray-900 mb-2 dark:text-slate-100">Set Up Your Interview</h3>
-              <p className="text-gray-600 max-w-md mx-auto dark:text-slate-300">
-                Provide details about the position you're preparing for, and we'll generate personalized interview questions
+              <h3 className="text-[20px] font-medium tracking-[-0.02em] text-[var(--grok-text-primary)]">
+                Configure your mock interview
+              </h3>
+              <p className="mt-1 text-[13px] text-[var(--grok-text-secondary)]">
+                Customize focus, seniority, and upload your resume to personalize the loop.
               </p>
+
+              <div className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-full border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] px-3 py-1.5 font-mono text-[11px] text-[var(--grok-text-secondary)]">
+                <span className="font-semibold text-[var(--grok-text-primary)]">
+                  17 Questions:
+                </span>
+                <span>10 Technical</span>
+                <span className="text-[var(--grok-text-tertiary)]">·</span>
+                <span>5 Projects</span>
+                <span className="text-[var(--grok-text-tertiary)]">·</span>
+                <span>2 DSA</span>
+              </div>
             </div>
 
-            {/* form */}
-            <form onSubmit={onSubmit} className="relative px-8 pb-8 space-y-6">
-              {/* job role */}
-              <div className="space-y-2">
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300">
-                  Job Role / Position
-                </label>
-                <div className="relative">
+            <form onSubmit={onSubmit} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[var(--grok-text-secondary)]">
+                    Job Role / Position *
+                  </label>
                   <input
+                    type="text"
                     required
+                    placeholder="e.g. Full Stack Engineer"
                     value={jobPosition}
                     onChange={(e) => setJobPosition(e.target.value)}
-                    placeholder="e.g., Full Stack Developer, Product Manager"
-                    className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-gray-50 hover:bg-white transition-colors duration-200 text-gray-900 placeholder-gray-400 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-100 dark:placeholder-slate-400 dark:hover:bg-slate-600"
+                    className="w-full rounded-[var(--grok-radius-control)] border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] px-3.5 py-2 text-[14px] text-[var(--grok-text-primary)] placeholder:text-[var(--grok-text-tertiary)] focus:border-[var(--grok-border-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--grok-accent)]/20"
                   />
-                  <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
-                    <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2-2v2m8 0H8m8 0v2a2 2 0 01-2 2H10a2 2 0 01-2-2V6" />
-                    </svg>
-                  </div>
                 </div>
-              </div>
-
-              {/* description */}
-              <div className="space-y-2">
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300">
-                  Job Description / Tech Stack
-                </label>
-                <div className="relative">
-                  <textarea
-                    rows={3}
-                    required
-                    value={jobDescription}
-                    onChange={(e) => setJobDescription(e.target.value)}
-                    placeholder="e.g., React, Node.js, Python, AWS, Docker..."
-                    className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-gray-50 hover:bg-white transition-colors duration-200 text-gray-900 placeholder-gray-400 resize-none dark:bg-slate-700 dark:border-slate-600 dark:text-slate-100 dark:placeholder-slate-400 dark:hover:bg-slate-600"
-                  />
-                  <div className="absolute right-3 top-3">
-                    <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                  </div>
-                </div>
-              </div>
-
-              {/* experience */}
-              <div className="space-y-2">
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  Years of Experience
-                </label>
-                <div className="relative">
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[var(--grok-text-secondary)]">
+                    Years of Experience *
+                  </label>
                   <input
                     type="number"
                     min="0"
-                    max="50"
+                    max="40"
                     required
+                    placeholder="e.g. 3"
                     value={jobExperience}
                     onChange={(e) => setJobExperience(e.target.value)}
-                    placeholder="e.g., 2, 5, 10"
-                    className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-gray-50 hover:bg-white transition-colors duration-200 text-gray-900 placeholder-gray-400 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-100 dark:placeholder-slate-400 dark:hover:bg-slate-600"
+                    className="w-full rounded-[var(--grok-radius-control)] border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] px-3.5 py-2 text-[14px] text-[var(--grok-text-primary)] placeholder:text-[var(--grok-text-tertiary)] focus:border-[var(--grok-border-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--grok-accent)]/20"
                   />
-                  <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
-                    <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                  </div>
                 </div>
               </div>
 
-              {/* actions */}
-              <div className="flex gap-4 pt-6">
-                <Button
+              <div>
+                <label className="mb-1.5 block text-[12px] font-medium text-[var(--grok-text-secondary)]">
+                  Tech Stack / Job Description *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="e.g. Next.js, TypeScript, PostgreSQL, Redis, distributed caching, CI/CD"
+                  value={jobDescription}
+                  onChange={(e) => setJobDescription(e.target.value)}
+                  className="w-full rounded-[var(--grok-radius-control)] border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] px-3.5 py-2 text-[14px] text-[var(--grok-text-primary)] placeholder:text-[var(--grok-text-tertiary)] focus:border-[var(--grok-border-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--grok-accent)]/20"
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[var(--grok-text-secondary)]">
+                    Interview Focus
+                  </label>
+                  <select
+                    value={interviewType}
+                    onChange={(e) => setInterviewType(e.target.value)}
+                    className="w-full rounded-[var(--grok-radius-control)] border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] px-3 py-2 text-[13px] text-[var(--grok-text-primary)] focus:border-[var(--grok-border-primary)] focus:outline-none"
+                  >
+                    {INTERVIEW_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[var(--grok-text-secondary)]">
+                    Difficulty
+                  </label>
+                  <select
+                    value={difficulty}
+                    onChange={(e) => setDifficulty(e.target.value)}
+                    className="w-full rounded-[var(--grok-radius-control)] border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] px-3 py-2 text-[13px] text-[var(--grok-text-primary)] focus:border-[var(--grok-border-primary)] focus:outline-none"
+                  >
+                    {DIFFICULTIES.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-[12px] font-medium text-[var(--grok-text-secondary)]">
+                    Resume / Project Highlights *
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--grok-accent)] transition-colors hover:border-[var(--grok-border-primary)]">
+                    <Upload className="h-3 w-3" />
+                    <span>{parsingResume ? "Extracting..." : "Upload .pdf / .txt / .md"}</span>
+                    <input
+                      type="file"
+                      accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
+                      onChange={handleResumeUpload}
+                      disabled={parsingResume}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {resumeFileName && (
+                  <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] px-2.5 py-1 text-[11px] text-[var(--grok-text-secondary)]">
+                    <FileText className="h-3 w-3 text-[var(--grok-success)]" />
+                    <span>{resumeFileName}</span>
+                  </div>
+                )}
+
+                <textarea
+                  rows={4}
+                  required
+                  minLength={30}
+                  placeholder="Upload your resume (.pdf, .txt, .md) or paste your experience, projects, and technical skills (min 30 chars)..."
+                  value={resumeContext}
+                  onChange={(e) => setResumeContext(e.target.value)}
+                  className="w-full rounded-[var(--grok-radius-control)] border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] px-3.5 py-2 text-[13px] leading-[1.5] text-[var(--grok-text-primary)] placeholder:text-[var(--grok-text-tertiary)] focus:border-[var(--grok-border-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--grok-accent)]/20"
+                />
+                <p className="mt-1 text-[11px] text-[var(--grok-text-tertiary)]">
+                  Required · Used to generate 10 Technical, 5 Project deep-dive, and 2 DSA questions.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
                   type="button"
-                  variant="outline"
-                  disabled={isLoading}
                   onClick={() => setFormOpen(false)}
-                  className="flex-1 py-3 border-gray-200 text-gray-700 hover:bg-gray-50 hover:border-gray-300 rounded-xl font-medium transition-all duration-200 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
+                  className="grok-btn-secondary px-4 py-2 text-[13px]"
                 >
                   Cancel
-                </Button>
-                <Button
+                </button>
+                <button
                   type="submit"
-                  disabled={isLoading}
-                  className="flex-1 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl font-medium shadow-lg hover:shadow-xl transform hover:scale-[1.02] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
+                  disabled={isLoading || parsingResume}
+                  className="grok-btn-primary px-5 py-2 text-[13px] disabled:opacity-60"
                 >
                   {isLoading ? (
-                    <div className="flex items-center gap-2">
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                      Generating Questions...
-                    </div>
+                    <>
+                      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[var(--grok-btn-primary-text)] border-t-transparent" />
+                      Generating 17 Questions...
+                    </>
                   ) : (
-                    <div className="flex items-center gap-2">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                      </svg>
-                      Start Interview
-                    </div>
+                    "Generate Interview"
                   )}
-                </Button>
+                </button>
               </div>
             </form>
           </div>
         </div>
       )}
-      </div>
     </div>
   );
 }

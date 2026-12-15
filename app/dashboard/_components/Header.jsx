@@ -1,51 +1,106 @@
-'use client'
-import Image from 'next/image'
-import React, { useEffect } from 'react'
-import { UserButton } from '@clerk/nextjs'
-import { usePathname } from 'next/navigation'
-import ThemeToggle from '../../../components/ThemeToggle'
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { UserButton } from "@clerk/nextjs";
+import { isClerkConfigured } from "../../../components/AuthProvider";
+import { usePathname } from "next/navigation";
+import ThemeToggle from "../../../components/ThemeToggle";
+import { Brain, Menu, X } from "lucide-react";
+
+const NAV_ITEMS = [
+  { label: "Dashboard", href: "/dashboard" },
+  { label: "Questions", href: "/dashboard/questions" },
+  { label: "How it works", href: "/dashboard/how-it-works" },
+];
 
 function Header() {
-  const path= usePathname();
-  useEffect(() => {
-    console.log(path);
-  }, [path]);
-  
+  const path = usePathname();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
   return (
-    <div className='flex justify-between items-center p-4 bg-secondary shadow-sm border-b dark:bg-gray-800 dark:border-gray-700'>
-      <div className="flex items-center space-x-3 group cursor-pointer">
-        <div className="w-8 h-8 bg-slate-900 dark:bg-slate-100 rounded-sm flex items-center justify-center transition-all duration-500 ease-out group-hover:rotate-12 group-hover:scale-110">
-          <svg className="w-5 h-5 text-white dark:text-slate-900 transition-transform duration-300" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
-          </svg>
-        </div>
-        <div className="relative overflow-hidden">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 transition-all duration-700 ease-out group-hover:tracking-wide">
+    <header className="grok-glass sticky top-0 z-40">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
+        <Link href="/" className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-[var(--grok-radius-control)] border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] text-[var(--grok-text-primary)]">
+            <Brain className="h-4 w-4" />
+          </div>
+          <span className="text-[15px] font-medium tracking-[-0.015em] text-[var(--grok-text-primary)]">
             AI Mocker
-          </h1>
-          <div className="absolute bottom-0 left-0 w-0 h-0.5 bg-gradient-to-r from-blue-600 to-indigo-600 transition-all duration-500 ease-out group-hover:w-full"></div>
+          </span>
+        </Link>
+
+        <nav className="hidden items-center gap-1 md:flex">
+          {NAV_ITEMS.map((item) => {
+            const active =
+              item.href === "/dashboard"
+                ? path === "/dashboard" || path?.startsWith("/dashboard/interview")
+                : path === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
+                  active
+                    ? "bg-[var(--grok-surface-active)] text-[var(--grok-text-primary)]"
+                    : "text-[var(--grok-text-secondary)] hover:bg-[var(--grok-surface-hover)] hover:text-[var(--grok-text-primary)]"
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="flex items-center gap-2.5">
+          <ThemeToggle />
+          {isClerkConfigured ? (
+            <UserButton />
+          ) : (
+            <span className="grok-pill px-2.5 py-1 text-[11px] font-medium text-[var(--grok-text-secondary)]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--grok-accent)]" />
+              Demo Mode
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--grok-border-secondary)] text-[var(--grok-text-secondary)] transition-colors hover:bg-[var(--grok-surface-hover)] hover:text-[var(--grok-text-primary)] md:hidden"
+            aria-label="Toggle navigation menu"
+          >
+            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          </button>
         </div>
       </div>
-      <ul className='hidden md:flex gap-4 dark:text-gray-300'>
-          <li className={`hover:text-primary hover:font-bold transition-all duration-300 cursor-pointer
-            ${path === '/dashboard' && 'text-primary font-bold'}
-            `}>Dashboard</li>
-          <li className={`hover:text-primary hover:font-bold transition-all duration-300 cursor-pointer
-            ${path === '/dashboard/questions' && 'text-primary font-bold'}
-            `}>Questions</li>
-          <li className={`hover:text-primary hover:font-bold transition-all duration-300 cursor-pointer
-            ${path === '/dashboard/upgrade' && 'text-primary font-bold'}
-            `}>Upgrade</li>
-        <li className={`hover:text-primary hover:font-bold transition-all duration-300 cursor-pointer
-            ${path === '/dashboard/how-it-works' && 'text-primary font-bold'}
-            `}>How it works</li>
-      </ul>
-      <div className='flex items-center gap-4'>
-        <ThemeToggle />
-        <UserButton/>
-      </div>
-    </div>
-  )
+
+      {mobileOpen && (
+        <nav className="border-t border-[var(--grok-border-tertiary)] bg-[var(--grok-surface-elevated)] px-4 py-3 md:hidden">
+          <div className="flex flex-col gap-1">
+            {NAV_ITEMS.map((item) => {
+              const active =
+                item.href === "/dashboard"
+                  ? path === "/dashboard" || path?.startsWith("/dashboard/interview")
+                  : path === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={`grok-row px-3 py-2 text-[13px] font-medium ${
+                    active
+                      ? "bg-[var(--grok-surface-active)] text-[var(--grok-text-primary)]"
+                      : "text-[var(--grok-text-secondary)]"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+      )}
+    </header>
+  );
 }
 
-export default Header
+export default Header;

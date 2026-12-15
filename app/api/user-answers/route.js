@@ -1,30 +1,41 @@
 import { NextResponse } from 'next/server';
 import { db } from '../../../utils/db';
 import { UserAnswers } from '../../../utils/schema';
-import { getAnswerFeedback } from '../../../utils/GeminiAi';
-import { eq } from 'drizzle-orm';
+import { evaluateAnswerServer } from '../../../lib/ai-service';
+import { eq, inArray } from 'drizzle-orm';
 
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
     const mockId = searchParams.get('mockId');
-    
-    let query = db.select().from(UserAnswers);
-    
+    const mockIdsParam = searchParams.get('mockIds');
+
+    let answers;
     if (mockId) {
-      query = query.where(eq(UserAnswers.mockIdRef, mockId));
+      answers = await db
+        .select()
+        .from(UserAnswers)
+        .where(eq(UserAnswers.mockIdRef, mockId));
+    } else if (mockIdsParam) {
+      const ids = mockIdsParam
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      answers =
+        ids.length > 0
+          ? await db
+              .select()
+              .from(UserAnswers)
+              .where(inArray(UserAnswers.mockIdRef, ids))
+          : [];
+    } else {
+      answers = await db.select().from(UserAnswers);
     }
-    
-    const answers = await query;
-    
-    // Log JSON response to console
-    console.log('=== USER ANSWERS JSON ===');
-    console.log(JSON.stringify(answers, null, 2));
-    
-    return NextResponse.json({ 
+
+    return NextResponse.json({
       success: true,
       data: answers,
-      message: 'User answers retrieved successfully'
+      message: 'User answers retrieved successfully',
     });
   } catch (error) {
     console.error('Error fetching user answers:', error);
@@ -38,56 +49,66 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const body = await request.json();
-    console.log('=== RECEIVED USER ANSWER ===');
-    console.log(JSON.stringify(body, null, 2));
+    const {
+      mockIdRef,
+      question,
+      userAnswer,
+      expectedAnswer,
+      jobPosition,
+      difficulty,
+      audioUrl,
+      videoUrl,
+      gmailRecordingId,
+    } = body;
 
-    const { mockIdRef, question, userAnswer, audioUrl, videoUrl, gmailRecordingId } = body;
-
-    console.log('=== VALIDATION CHECK ===');
-    console.log('mockIdRef:', mockIdRef, 'type:', typeof mockIdRef);
-    console.log('question:', question, 'type:', typeof question);
-    console.log('userAnswer:', userAnswer, 'type:', typeof userAnswer);
-    console.log('userAnswer length:', userAnswer?.length);
-
-    // Validate required fields
     if (!mockIdRef || !question || !userAnswer || userAnswer.trim() === '') {
       return NextResponse.json(
-        { success: false, error: `Missing required fields: mockIdRef=${!!mockIdRef}, question=${!!question}, userAnswer=${!!userAnswer && userAnswer.trim() !== ''}` },
+        { success: false, error: 'mockIdRef, question, and non-empty userAnswer are required.' },
         { status: 400 }
       );
     }
 
-    // Get Gemini feedback
-    console.log('=== GETTING GEMINI FEEDBACK ===');
-    const feedback = await getAnswerFeedback(question, userAnswer);
-    console.log('=== GEMINI RESPONSE JSON ===');
-    console.log(JSON.stringify(feedback, null, 2));
-
-    // Save to database
-    const newAnswer = await db.insert(UserAnswers).values({
-      mockIdRef,
+    const evaluation = await evaluateAnswerServer({
       question,
       userAnswer,
-      geminiFeedback: feedback.feedback,
-      rating: feedback.rating,
-      audioUrl,
-      videoUrl,
-      gmailRecordingId
-    }).returning();
+      expectedAnswer,
+      jobPosition,
+      difficulty,
+    });
 
-    console.log('=== SAVED USER ANSWER ===');
-    console.log(JSON.stringify(newAnswer[0], null, 2));
+    const structuredFeedback = JSON.stringify({
+      feedback: evaluation.feedback,
+      technicalAccuracy: evaluation.technicalAccuracy,
+      clarity: evaluation.clarity,
+      depth: evaluation.depth,
+      strengths: evaluation.strengths,
+      improvements: evaluation.improvements,
+    });
 
-    return NextResponse.json({ 
-      success: true, 
+    const newAnswer = await db
+      .insert(UserAnswers)
+      .values({
+        mockIdRef,
+        question,
+        userAnswer: userAnswer.trim(),
+        geminiFeedback: structuredFeedback,
+        rating: String(evaluation.rating),
+        audioUrl,
+        videoUrl,
+        gmailRecordingId,
+      })
+      .returning();
+
+    return NextResponse.json({
+      success: true,
       message: 'User answer saved successfully',
       data: newAnswer[0],
-      feedback: feedback
+      feedback: evaluation,
     });
   } catch (error) {
     console.error('Error saving user answer:', error);
     return NextResponse.json(
-      { success: false, error: error.message, details: error.stack },
+      { success: false, error: error.message },
       { status: 500 }
     );
   }
@@ -105,18 +126,16 @@ export async function PUT(request) {
       );
     }
 
-    const updatedAnswer = await db.update(UserAnswers)
+    const updatedAnswer = await db
+      .update(UserAnswers)
       .set({ ...updateData, updatedAt: new Date() })
-      .where(UserAnswers.id.eq(id))
+      .where(eq(UserAnswers.id, id))
       .returning();
 
-    console.log('=== UPDATED USER ANSWER ===');
-    console.log(JSON.stringify(updatedAnswer[0], null, 2));
-
-    return NextResponse.json({ 
-      success: true, 
+    return NextResponse.json({
+      success: true,
       message: 'User answer updated successfully',
-      data: updatedAnswer[0]
+      data: updatedAnswer[0],
     });
   } catch (error) {
     console.error('Error updating user answer:', error);

@@ -1,20 +1,24 @@
-import React from 'react'
-import AddNewinterview from './_components/AddNewInterview'
-import InterviewList from './_components/InterviewList'
+import React from "react";
+import AddNewInterview from "./_components/AddNewInterview";
+import InterviewList from "./_components/InterviewList";
 
 function Dashboard() {
   return (
-    <div className="dark:bg-gray-900 min-h-screen">
-      <h2 className='font-bold text-2xl dark:text-gray-100'>Dashboard</h2>
-      <h2 className='text-gray-500 dark:text-gray-400'>Create and Start your AI Mockup Interview</h2>
-
-      <div className='grid grid-cols-1 md:grid-cols-3 my-5'>
-        <AddNewinterview></AddNewinterview>
+    <div className="space-y-8">
+      <div className="space-y-1">
+        <h1 className="text-[24px] font-medium tracking-[-0.025em] text-[var(--grok-text-primary)] sm:text-[28px]">
+          Interview Studio
+        </h1>
+        <p className="text-[15px] leading-[24px] text-[var(--grok-text-secondary)]">
+          Create tailored mock interviews, practice live, and track your rubric scores over time.
+        </p>
       </div>
-      {/* Previous Interview List */}
-      <InterviewList></InterviewList>
+
+      <AddNewInterview />
+
+      <InterviewList />
     </div>
-  )
+  );
 }
 
-export default Dashboard
+export default Dashboard;

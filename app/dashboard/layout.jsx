@@ -1,15 +1,15 @@
-import React from 'react'
-import Header from './_components/Header'
+import React from 'react';
+import Header from './_components/Header';
 
-function Dashboardlayout({children}) {
+function DashboardLayout({ children }) {
   return (
-    <div className='dark:bg-gray-900 min-h-screen'>
-      <Header/>
-      <div className='mx-5 md:mx-20 lg:mx-36'>
+    <div className="min-h-screen bg-[var(--grok-bg)] text-[var(--grok-text-primary)]">
+      <Header />
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         {children}
-      </div>
+      </main>
     </div>
-  )
+  );
 }
 
-export default Dashboardlayout
+export default DashboardLayout;

@@ -3,10 +3,10 @@ import { db } from '../../../../utils/db';
 import { MockInterview, UserAnswers } from '../../../../utils/schema';
 import { eq } from 'drizzle-orm';
 
-export async function DELETE(request, { params }) {
+export async function GET(request, { params }) {
   try {
-    const mockId = params.mockId;
-    
+    const { mockId } = await params;
+
     if (!mockId) {
       return NextResponse.json(
         { success: false, error: 'Mock ID is required' },
@@ -14,19 +14,48 @@ export async function DELETE(request, { params }) {
       );
     }
 
-    console.log('Deleting interview with mockId:', mockId);
+    const result = await db
+      .select()
+      .from(MockInterview)
+      .where(eq(MockInterview.mockId, mockId));
 
-    // First delete all user answers associated with this mock interview
+    if (!result || result.length === 0) {
+      return NextResponse.json(
+        { success: false, error: 'Interview not found' },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: result[0],
+    });
+  } catch (error) {
+    console.error('Error fetching interview:', error);
+    return NextResponse.json(
+      { success: false, error: error.message },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request, { params }) {
+  try {
+    const { mockId } = await params;
+
+    if (!mockId) {
+      return NextResponse.json(
+        { success: false, error: 'Mock ID is required' },
+        { status: 400 }
+      );
+    }
+
     await db.delete(UserAnswers).where(eq(UserAnswers.mockIdRef, mockId));
-    
-    // Then delete the mock interview itself
-    const result = await db.delete(MockInterview).where(eq(MockInterview.mockId, mockId));
-    
-    console.log('Delete result:', result);
+    await db.delete(MockInterview).where(eq(MockInterview.mockId, mockId));
 
-    return NextResponse.json({ 
-      success: true, 
-      message: 'Interview deleted successfully'
+    return NextResponse.json({
+      success: true,
+      message: 'Interview deleted successfully',
     });
   } catch (error) {
     console.error('Error deleting interview:', error);
