@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
 import { isClerkConfigured } from "../components/AuthProvider";
+import { grokClerkAppearance } from "../lib/clerk-appearance";
 import ThemeToggle from "../components/ThemeToggle";
 import {
   ArrowRight,
@@ -180,7 +181,7 @@ export default function Home() {
                     Dashboard
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
-                  <UserButton />
+                  <UserButton appearance={grokClerkAppearance} />
                 </SignedIn>
               </>
             ) : (

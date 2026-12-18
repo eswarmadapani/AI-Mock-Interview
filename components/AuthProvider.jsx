@@ -2,6 +2,7 @@
 
 import React from "react";
 import { ClerkProvider } from "@clerk/nextjs";
+import { grokClerkAppearance } from "../lib/clerk-appearance";
 
 export const isClerkConfigured = Boolean(
   process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY &&
@@ -14,7 +15,10 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <ClerkProvider publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}>
+    <ClerkProvider
+      publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+      appearance={grokClerkAppearance}
+    >
       {children}
     </ClerkProvider>
   );

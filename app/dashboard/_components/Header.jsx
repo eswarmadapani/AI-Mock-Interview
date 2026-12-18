@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
 import { isClerkConfigured } from "../../../components/AuthProvider";
+import { grokClerkAppearance } from "../../../lib/clerk-appearance";
 import { usePathname } from "next/navigation";
 import ThemeToggle from "../../../components/ThemeToggle";
 import { Brain, Menu, X } from "lucide-react";
@@ -55,7 +56,7 @@ function Header() {
         <div className="flex items-center gap-2.5">
           <ThemeToggle />
           {isClerkConfigured ? (
-            <UserButton />
+            <UserButton appearance={grokClerkAppearance} />
           ) : (
             <span className="grok-pill px-2.5 py-1 text-[11px] font-medium text-[var(--grok-text-secondary)]">
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--grok-accent)]" />

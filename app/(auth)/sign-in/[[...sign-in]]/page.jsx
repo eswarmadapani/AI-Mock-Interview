@@ -1,16 +1,10 @@
-import { SignIn } from '@clerk/nextjs'
+import { SignIn } from "@clerk/nextjs";
+import { grokClerkAppearance } from "../../../../lib/clerk-appearance";
 
 export default function SignInPage() {
   return (
-    <div className="flex items-center justify-center">
-      <SignIn 
-        appearance={{
-          elements: {
-            rootBox: "mx-auto",
-            card: "shadow-lg border-0"
-          }
-        }}
-      />
+    <div className="flex w-full items-center justify-center">
+      <SignIn appearance={grokClerkAppearance} />
     </div>
-  )
+  );
 }
