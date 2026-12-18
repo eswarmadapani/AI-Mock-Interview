@@ -45,80 +45,273 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+
+  /* Grok-inspired Light Mode Palette */
+  --grok-bg: #f9f8f7;
+  --grok-surface-elevated: #fefefc;
+  --grok-surface-card: #fefefc;
+  --grok-surface-popover: #fefefc;
+  --grok-surface-glass: rgba(254, 254, 252, 0.82);
+  --grok-surface-hover: rgba(44, 44, 43, 0.04);
+  --grok-surface-active: rgba(44, 44, 43, 0.08);
+
+  --grok-border-primary: #d4d3cf;
+  --grok-border-secondary: #e6e5e3;
+  --grok-border-tertiary: #f0efed;
+
+  --grok-text-primary: #2c2c2b;
+  --grok-text-secondary: rgba(44, 44, 43, 0.62);
+  --grok-text-tertiary: rgba(44, 44, 43, 0.44);
+  --grok-text-inverted: #ffffff;
+
+  --grok-btn-primary-bg: #2c2c2b;
+  --grok-btn-primary-hover: #40403e;
+  --grok-btn-primary-text: #ffffff;
+  --grok-btn-secondary-border: #e6e5e3;
+  --grok-btn-secondary-hover: rgba(44, 44, 43, 0.05);
+
+  --grok-accent: #1084fe;
+  --grok-accent-hover: #006fe6;
+  --grok-success: #05a95f;
+  --grok-warn: #d77f02;
+  --grok-danger: #ff263c;
+
+  --grok-radius-pill: 999px;
+  --grok-radius-composer: 28px;
+  --grok-radius-overlay: 20px;
+  --grok-radius-card: 18px;
+  --grok-radius-panel: 16px;
+  --grok-radius-control: 10px;
+
+  --grok-shadow-sm: 0 1px 2px rgba(44, 44, 43, 0.05);
+  --grok-shadow-md: 0 2px 8px rgba(44, 44, 43, 0.06), 0 6px 16px rgba(44, 44, 43, 0.04);
+  --grok-shadow-lg: 0 8px 24px rgba(44, 44, 43, 0.08);
+
+  /* Mapped shadcn / Tailwind base tokens */
+  --background: var(--grok-bg);
+  --foreground: var(--grok-text-primary);
+  --card: var(--grok-surface-card);
+  --card-foreground: var(--grok-text-primary);
+  --popover: var(--grok-surface-popover);
+  --popover-foreground: var(--grok-text-primary);
+  --primary: var(--grok-btn-primary-bg);
+  --primary-foreground: var(--grok-btn-primary-text);
+  --secondary: #f0efed;
+  --secondary-foreground: var(--grok-text-primary);
+  --muted: #f0efed;
+  --muted-foreground: var(--grok-text-secondary);
+  --accent: var(--grok-surface-hover);
+  --accent-foreground: var(--grok-text-primary);
+  --destructive: var(--grok-danger);
+  --border: var(--grok-border-secondary);
+  --input: var(--grok-border-secondary);
+  --ring: var(--grok-border-primary);
+  --chart-1: #1084fe;
+  --chart-2: #05a95f;
+  --chart-3: #d77f02;
+  --chart-4: #8263db;
+  --chart-5: #ff263c;
+  --sidebar: var(--grok-surface-card);
+  --sidebar-foreground: var(--grok-text-primary);
+  --sidebar-primary: var(--grok-btn-primary-bg);
+  --sidebar-primary-foreground: var(--grok-btn-primary-text);
+  --sidebar-accent: var(--grok-surface-hover);
+  --sidebar-accent-foreground: var(--grok-text-primary);
+  --sidebar-border: var(--grok-border-secondary);
+  --sidebar-ring: var(--grok-border-primary);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  /* Grok-inspired Dark Mode Palette */
+  --grok-bg: #1e1d1d;
+  --grok-surface-elevated: #191919;
+  --grok-surface-card: #282726;
+  --grok-surface-popover: #282726;
+  --grok-surface-glass: rgba(40, 39, 38, 0.66);
+  --grok-surface-hover: rgba(255, 255, 255, 0.06);
+  --grok-surface-active: rgba(255, 255, 255, 0.10);
+
+  --grok-border-primary: #5f5e59;
+  --grok-border-secondary: #383836;
+  --grok-border-tertiary: rgba(255, 255, 255, 0.06);
+
+  --grok-text-primary: #e6e5e3;
+  --grok-text-secondary: rgba(230, 229, 227, 0.65);
+  --grok-text-tertiary: rgba(230, 229, 227, 0.47);
+  --grok-text-inverted: #1e1d1d;
+
+  --grok-btn-primary-bg: #e6e5e3;
+  --grok-btn-primary-hover: #f8f8f7;
+  --grok-btn-primary-text: #1e1d1d;
+  --grok-btn-secondary-border: #383836;
+  --grok-btn-secondary-hover: rgba(255, 255, 255, 0.06);
+
+  --grok-accent: #1084fe;
+  --grok-accent-hover: #4b9bff;
+  --grok-success: #00c972;
+  --grok-warn: #ff9800;
+  --grok-danger: #ff263c;
+
+  --grok-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.12);
+  --grok-shadow-md: 0 2px 6px rgba(0, 0, 0, 0.12), 0 8px 12px rgba(0, 0, 0, 0.10);
+  --grok-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.24);
+
+  /* Mapped shadcn / Tailwind base tokens */
+  --background: var(--grok-bg);
+  --foreground: var(--grok-text-primary);
+  --card: var(--grok-surface-card);
+  --card-foreground: var(--grok-text-primary);
+  --popover: var(--grok-surface-popover);
+  --popover-foreground: var(--grok-text-primary);
+  --primary: var(--grok-btn-primary-bg);
+  --primary-foreground: var(--grok-btn-primary-text);
+  --secondary: #282726;
+  --secondary-foreground: var(--grok-text-primary);
+  --muted: #282726;
+  --muted-foreground: var(--grok-text-secondary);
+  --accent: var(--grok-surface-hover);
+  --accent-foreground: var(--grok-text-primary);
+  --destructive: var(--grok-danger);
+  --border: var(--grok-border-secondary);
+  --input: var(--grok-border-secondary);
+  --ring: var(--grok-border-primary);
+  --chart-1: #1084fe;
+  --chart-2: #00c972;
+  --chart-3: #ff9800;
+  --chart-4: #8263db;
+  --chart-5: #ff263c;
+  --sidebar: var(--grok-surface-card);
+  --sidebar-foreground: var(--grok-text-primary);
+  --sidebar-primary: var(--grok-btn-primary-bg);
+  --sidebar-primary-foreground: var(--grok-btn-primary-text);
+  --sidebar-accent: var(--grok-surface-hover);
+  --sidebar-accent-foreground: var(--grok-text-primary);
+  --sidebar-border: var(--grok-border-secondary);
+  --sidebar-ring: var(--grok-border-primary);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
+  html {
+    background-color: var(--grok-bg);
+    color: var(--grok-text-primary);
   }
+  body {
+    background-color: var(--grok-bg);
+    color: var(--grok-text-primary);
+    font-feature-settings: "rlig" 1, "calt" 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* Grok Design System Utility Classes */
+.grok-card {
+  background-color: var(--grok-surface-card);
+  border: 1px solid var(--grok-border-secondary);
+  border-radius: var(--grok-radius-card);
+  box-shadow: var(--grok-shadow-sm);
+}
+
+.grok-panel {
+  background-color: var(--grok-surface-card);
+  border: 1px solid var(--grok-border-secondary);
+  border-radius: var(--grok-radius-panel);
+}
+
+.grok-composer {
+  background-color: var(--grok-surface-elevated);
+  border: 1px solid var(--grok-border-secondary);
+  border-radius: var(--grok-radius-composer);
+  box-shadow: var(--grok-shadow-md);
+}
+
+.grok-glass {
+  background-color: var(--grok-surface-glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--grok-border-tertiary);
+}
+
+.grok-row {
+  border-radius: var(--grok-radius-control);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.grok-row:hover {
+  background-color: var(--grok-surface-hover);
+}
+
+.grok-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: var(--grok-radius-pill);
+  background-color: var(--grok-btn-primary-bg);
+  color: var(--grok-btn-primary-text);
+  font-weight: 500;
+  transition: background-color 150ms ease, transform 120ms ease, opacity 150ms ease;
+}
+
+.grok-btn-primary:hover:not(:disabled) {
+  background-color: var(--grok-btn-primary-hover);
+}
+
+.grok-btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.grok-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: var(--grok-radius-pill);
+  background-color: transparent;
+  border: 1px solid var(--grok-btn-secondary-border);
+  color: var(--grok-text-primary);
+  font-weight: 500;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.grok-btn-secondary:hover:not(:disabled) {
+  background-color: var(--grok-btn-secondary-hover);
+  border-color: var(--grok-border-primary);
+}
+
+.grok-btn-secondary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.grok-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: var(--grok-radius-pill);
+  border: 1px solid var(--grok-border-secondary);
+  background-color: var(--grok-surface-hover);
+  color: var(--grok-text-secondary);
+}
+
+.grok-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 11px;
+  line-height: 1;
+  padding: 0.2rem 0.4rem;
+  border-radius: 6px;
+  background-color: var(--grok-surface-hover);
+  border: 1px solid var(--grok-border-secondary);
+  color: var(--grok-text-tertiary);
+}
+
+.grok-hairline {
+  border-color: var(--grok-border-tertiary);
 }
 
 /* Logo SVG Classes */

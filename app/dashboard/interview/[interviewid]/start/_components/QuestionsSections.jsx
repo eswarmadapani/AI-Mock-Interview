@@ -1,15 +1,43 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronLeft, ChevronRight, Code2, Lightbulb, Volume2, VolumeX } from "lucide-react";
 
-function QuestionsSections({ mockInterview, currentQuestionIndex, setCurrentQuestionIndex, answeredQuestions }) {
+function QuestionsSections({
+  questions = [],
+  jobPosition = "",
+  currentQuestionIndex,
+  setCurrentQuestionIndex,
+  answeredQuestions,
+  scratchpad,
+  setScratchpad,
+}) {
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speechRate, setSpeechRate] = useState(1.0);
+  const [hint, setHint] = useState("");
+  const [loadingHint, setLoadingHint] = useState(false);
+  const [showScratchpad, setShowScratchpad] = useState(false);
   const synthRef = useRef(typeof window !== "undefined" ? window.speechSynthesis : null);
 
-  // Defensive: handle missing or invalid questions array
-  const questions = Array.isArray(mockInterview?.questions) ? mockInterview.questions : [];
+  const currentQuestion = questions[currentQuestionIndex];
+  const isDsaQuestion =
+    currentQuestion?.category?.toLowerCase() === "dsa" ||
+    (questions.length >= 17 && currentQuestionIndex >= 15);
 
-  // Cleanup speech synthesis on unmount
+  useEffect(() => {
+    setHint("");
+    if (synthRef.current) {
+      synthRef.current.cancel();
+      setIsSpeaking(false);
+    }
+  }, [currentQuestionIndex]);
+
+  useEffect(() => {
+    if (isDsaQuestion) {
+      setShowScratchpad(true);
+    }
+  }, [isDsaQuestion, currentQuestionIndex]);
+
   useEffect(() => {
     return () => {
       if (synthRef.current) {
@@ -18,212 +46,265 @@ function QuestionsSections({ mockInterview, currentQuestionIndex, setCurrentQues
     };
   }, []);
 
-  // Listen/Pause handler in one button
+  const questionGroups = useMemo(() => {
+    const hasCategories = questions.length > 10 && questions.some((q) => q.category);
+    if (!hasCategories) {
+      return [{ label: null, items: questions.map((q, index) => ({ q, index })) }];
+    }
+    const groups = [];
+    const map = new Map();
+    questions.forEach((q, index) => {
+      const label = q.category || "General";
+      if (!map.has(label)) {
+        const group = { label, items: [] };
+        map.set(label, group);
+        groups.push(group);
+      }
+      map.get(label).items.push({ q, index });
+    });
+    return groups;
+  }, [questions]);
+
   const handleListenPause = () => {
-    if (
-      typeof window !== "undefined" &&
-      synthRef.current &&
-      questions[currentQuestionIndex]?.question
-    ) {
-      if (!isSpeaking) {
-        synthRef.current.cancel(); // Stop any previous speech
-        const utterance = new window.SpeechSynthesisUtterance(
-          questions[currentQuestionIndex].question
-        );
-        utterance.volume = 1;
-        utterance.rate = 0.9; // Slightly slower for clarity
-        utterance.onend = () => setIsSpeaking(false);
-        utterance.onerror = () => setIsSpeaking(false);
-        utterance.onpause = () => setIsSpeaking(false);
-        
-        synthRef.current.speak(utterance);
-        setIsSpeaking(true);
-      } else {
-        synthRef.current.cancel(); // Use cancel instead of pause for better reliability
-        setIsSpeaking(false);
-      }
+    if (typeof window === "undefined" || !synthRef.current || !currentQuestion?.question) {
+      return;
+    }
+
+    if (!isSpeaking) {
+      synthRef.current.cancel();
+      const utterance = new window.SpeechSynthesisUtterance(currentQuestion.question);
+      utterance.volume = 1;
+      utterance.rate = speechRate;
+      utterance.onend = () => setIsSpeaking(false);
+      utterance.onerror = () => setIsSpeaking(false);
+      synthRef.current.speak(utterance);
+      setIsSpeaking(true);
+    } else {
+      synthRef.current.cancel();
+      setIsSpeaking(false);
     }
   };
 
-  // Navigation functions
-  const nextQuestion = () => {
-    const totalQuestions = questions.length;
-    if (currentQuestionIndex < totalQuestions - 1 && answeredQuestions.has(currentQuestionIndex)) {
-      setCurrentQuestionIndex(currentQuestionIndex + 1);
-      // Stop speaking when switching questions
-      if (synthRef.current) {
-        synthRef.current.cancel();
-        setIsSpeaking(false);
+  const handleGetHint = async () => {
+    if (!currentQuestion?.question || loadingHint) return;
+    setLoadingHint(true);
+    try {
+      const res = await fetch("/api/ai/hint", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: currentQuestion.question,
+          jobPosition,
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.hint) {
+        setHint(data.hint);
       }
+    } catch (err) {
+      console.error("Failed to fetch hint:", err);
+    } finally {
+      setLoadingHint(false);
     }
   };
 
-  const prevQuestion = () => {
-    if (currentQuestionIndex > 0) {
-      setCurrentQuestionIndex(currentQuestionIndex - 1);
-      // Stop speaking when switching questions
-      if (synthRef.current) {
-        synthRef.current.cancel();
-        setIsSpeaking(false);
-      }
-    }
-  };
-
-  if (!mockInterview || questions.length === 0) {
+  if (!questions.length) {
     return (
-      <div className="flex justify-center items-center min-h-[300px]">
-        <div className="p-6 bg-red-50 border-2 border-red-200 rounded-2xl text-red-700 shadow-lg max-w-md text-center dark:bg-red-900/20 dark:border-red-600 dark:text-red-400">
-          <div className="w-12 h-12 mx-auto mb-3 flex items-center justify-center bg-red-100 rounded-full dark:bg-red-800/30">
-            <svg className="w-6 h-6 text-red-500 dark:text-red-400" fill="currentColor" viewBox="0 0 20 20">
-              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-            </svg>
-          </div>
-          <h3 className="text-lg font-semibold mb-1 dark:text-red-300">No Questions Available</h3>
-          <p className="text-sm text-red-600 dark:text-red-400">No questions found for this interview.</p>
-        </div>
+      <div className="grok-panel p-6 text-center text-[13px] text-[var(--grok-danger)]">
+        No questions found for this interview.
       </div>
     );
   }
 
   return (
-    <div className="w-full max-w-2xl">
-      {/* Main Question Card - Compact Version */}
-      <div className="bg-white border border-gray-200 rounded-2xl shadow-lg overflow-hidden dark:bg-slate-800 dark:border-slate-600">
-        {/* Header with Navigation Pills - Combined */}
-        <div className="bg-gradient-to-r from-gray-50 to-gray-100 p-5 border-b border-gray-200 dark:from-slate-700 dark:to-slate-600 dark:border-slate-500">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-xl font-bold text-gray-900 dark:text-slate-100">Interview Questions</h2>
-              <p className="text-sm text-gray-600 mt-1 dark:text-slate-300">Navigate and listen to questions</p>
-            </div>
-            <div className="text-sm text-gray-500 bg-white px-3 py-1 rounded-full dark:text-slate-300 dark:bg-slate-700">
-              {currentQuestionIndex + 1} of {questions.length}
-            </div>
-          </div>
-          
-          <div className="flex flex-wrap gap-2">
-            {questions.map((question, index) => (
-              <button
-                key={index}
-                onClick={() => {
-                  setCurrentQuestionIndex(index);
-                  // Stop speaking when switching questions
-                  if (synthRef.current) {
-                    synthRef.current.cancel();
-                    setIsSpeaking(false);
-                  }
-                }}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-1 ${
-                  currentQuestionIndex === index
-                    ? 'bg-blue-600 text-white shadow-md focus:ring-blue-500'
-                    : answeredQuestions.has(index)
-                      ? 'bg-green-100 text-green-800 border border-green-300 hover:bg-green-200 focus:ring-green-400 dark:bg-green-900/30 dark:text-green-300 dark:border-green-600 dark:hover:bg-green-900/40'
-                      : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 hover:shadow-sm focus:ring-gray-400 dark:bg-slate-700 dark:text-slate-200 dark:border-slate-500 dark:hover:bg-slate-600'
+    <div className="flex flex-col gap-4">
+      <div className="grok-panel overflow-hidden">
+        {/* Question Pills Header */}
+        <div className="border-b border-[var(--grok-border-tertiary)] bg-[var(--grok-surface-elevated)] p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="font-mono text-[12px] font-medium tabular-nums text-[var(--grok-text-secondary)]">
+              {String(currentQuestionIndex + 1).padStart(2, "0")} /{" "}
+              {String(questions.length).padStart(2, "0")}
+            </span>
+            {currentQuestion?.category && (
+              <span
+                className={`grok-pill px-2.5 py-0.5 text-[11px] font-medium ${
+                  isDsaQuestion
+                    ? "border-[var(--grok-accent)]/40 text-[var(--grok-accent)]"
+                    : "text-[var(--grok-accent)]"
                 }`}
               >
-                <div className="flex items-center gap-1.5">
-                  <span className="w-4 h-4 flex items-center justify-center bg-current bg-opacity-20 rounded-full text-xs font-bold">
-                    {index + 1}
+                {currentQuestion.category}
+              </span>
+            )}
+          </div>
+
+          <div className="space-y-2.5">
+            {questionGroups.map((group) => (
+              <div key={group.label || "all"} className="flex flex-wrap items-center gap-1.5">
+                {group.label && (
+                  <span className="mr-1 min-w-[58px] font-mono text-[11px] font-medium text-[var(--grok-text-tertiary)]">
+                    {group.label}
                   </span>
-                  Q{index + 1}
-                </div>
-              </button>
+                )}
+                {group.items.map(({ index }) => {
+                  const isActive = currentQuestionIndex === index;
+                  const isAnswered = answeredQuestions.has(index);
+                  return (
+                    <button
+                      key={index}
+                      type="button"
+                      onClick={() => setCurrentQuestionIndex(index)}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+                        isActive
+                          ? "bg-[var(--grok-btn-primary-bg)] text-[var(--grok-btn-primary-text)]"
+                          : isAnswered
+                          ? "border border-[var(--grok-success)]/40 bg-[var(--grok-surface-hover)] text-[var(--grok-success)] hover:bg-[var(--grok-surface-active)]"
+                          : "border border-[var(--grok-border-secondary)] bg-transparent text-[var(--grok-text-secondary)] hover:bg-[var(--grok-surface-hover)] hover:text-[var(--grok-text-primary)]"
+                      }`}
+                    >
+                      {isAnswered && <Check className="h-3 w-3" />}
+                      Q{index + 1}
+                    </button>
+                  );
+                })}
+              </div>
             ))}
           </div>
         </div>
 
-        {/* Selected Question Content - Compact */}
-        {questions[currentQuestionIndex] && (
-          <div className="p-6">
-            <div className="flex items-start gap-4">
-              <div className="flex-1">
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="w-7 h-7 bg-blue-100 rounded-full flex items-center justify-center dark:bg-blue-900/30">
-                    <span className="text-blue-600 font-bold text-sm dark:text-blue-400">{currentQuestionIndex + 1}</span>
-                  </div>
-                  <h3 className="text-lg font-semibold text-gray-900 dark:text-slate-100">
-                    Question {currentQuestionIndex + 1}
-                  </h3>
-                  {answeredQuestions.has(currentQuestionIndex) && (
-                    <span className="bg-green-100 text-green-800 text-xs px-2 py-1 rounded-full font-medium dark:bg-green-900/30 dark:text-green-300">
-                      ✓ Answered
-                    </span>
-                  )}
-                </div>
-                <p className="text-base text-gray-800 leading-relaxed dark:text-slate-200">
-                  {questions[currentQuestionIndex].question}
-                </p>
-              </div>
-              
-              {/* Listen Button - Compact */}
-              <button
-                onClick={handleListenPause}
-                title={isSpeaking ? "Stop reading" : "Read aloud"}
-                className={`flex-shrink-0 p-2.5 rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-1 shadow-sm hover:shadow-md ${
-                  isSpeaking
-                    ? "bg-amber-100 hover:bg-amber-200 text-amber-700 focus:ring-amber-400 border border-amber-200"
-                    : "bg-blue-100 hover:bg-blue-200 text-blue-700 focus:ring-blue-400 border border-blue-200"
-                }`}
-              >
-                {isSpeaking ? (
-                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                    <rect x="6" y="6" width="12" height="12" rx="2"/>
-                  </svg>
-                ) : (
-                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.06c1.48-.74 2.5-2.26 2.5-4.03z"/>
-                  </svg>
-                )}
-              </button>
-            </div>
-          </div>
-        )}
+        {/* Active Question */}
+        <div className="p-6">
+          <p className="whitespace-pre-wrap text-[16px] font-medium leading-[26px] text-[var(--grok-text-primary)] sm:text-[17px] sm:leading-[28px]">
+            {currentQuestion?.question}
+          </p>
 
-        {/* Navigation Controls */}
-        <div className="bg-gradient-to-r from-gray-50 to-gray-100 border-t border-gray-200 p-4 dark:from-slate-700 dark:to-slate-600 dark:border-slate-500">
-          <div className="flex items-center justify-between mb-3">
+          <div className="mt-5 flex flex-wrap items-center gap-2">
             <button
-              onClick={prevQuestion}
-              disabled={currentQuestionIndex === 0}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors duration-200 ${
-                currentQuestionIndex === 0
-                  ? 'bg-gray-200 text-gray-400 cursor-not-allowed dark:bg-slate-600 dark:text-slate-500'
-                  : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 dark:bg-slate-700 dark:text-slate-200 dark:border-slate-500 dark:hover:bg-slate-600'
+              type="button"
+              onClick={handleListenPause}
+              className={`grok-btn-secondary px-3 py-1.5 text-[12px] ${
+                isSpeaking ? "border-[var(--grok-warn)] text-[var(--grok-warn)]" : ""
               }`}
             >
-              ← Previous
-            </button>
-
-            <div className="text-center">
-              <p className="text-sm text-gray-600 dark:text-slate-300">
-                {answeredQuestions.size} of {questions.length} questions answered
-              </p>
-            </div>
-
-            <button
-              onClick={nextQuestion}
-              disabled={currentQuestionIndex >= questions.length - 1 || !answeredQuestions.has(currentQuestionIndex)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors duration-200 ${
-                currentQuestionIndex >= questions.length - 1 || !answeredQuestions.has(currentQuestionIndex)
-                  ? 'bg-gray-200 text-gray-400 cursor-not-allowed dark:bg-slate-600 dark:text-slate-500'
-                  : 'bg-blue-600 hover:bg-blue-700 text-white'
-              }`}
-            >
-              Next →
-            </button>
-          </div>
-
-          <div className="text-center">
-            <p className="text-blue-800 text-sm leading-relaxed dark:text-blue-300">
-              {!answeredQuestions.has(currentQuestionIndex) ? (
-                <>Click <span className="font-semibold bg-blue-200 px-1.5 py-0.5 rounded dark:bg-blue-900/40 dark:text-blue-200">Record Answer</span> to respond to this question.</>
+              {isSpeaking ? (
+                <VolumeX className="h-3.5 w-3.5" />
               ) : (
-                <>Question answered! {currentQuestionIndex < questions.length - 1 ? 'Click Next to continue.' : 'All questions completed!'}</>
+                <Volume2 className="h-3.5 w-3.5" />
               )}
-            </p>
+              {isSpeaking ? "Stop Audio" : "Read Aloud"}
+            </button>
+
+            <select
+              value={speechRate}
+              onChange={(e) => setSpeechRate(Number(e.target.value))}
+              aria-label="Speech speed"
+              className="rounded-full border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] px-2.5 py-1.5 font-mono text-[12px] text-[var(--grok-text-secondary)] focus:border-[var(--grok-border-primary)] focus:outline-none"
+            >
+              <option value={0.9}>0.9x</option>
+              <option value={1}>1.0x</option>
+              <option value={1.15}>1.15x</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={handleGetHint}
+              disabled={loadingHint}
+              className="grok-btn-secondary px-3 py-1.5 text-[12px] disabled:opacity-50"
+            >
+              <Lightbulb className="h-3.5 w-3.5 text-[var(--grok-warn)]" />
+              {loadingHint ? "Thinking..." : "AI Hint"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowScratchpad((prev) => !prev)}
+              className={`${
+                showScratchpad ? "grok-btn-primary" : "grok-btn-secondary"
+              } px-3 py-1.5 text-[12px]`}
+            >
+              <Code2 className="h-3.5 w-3.5" />
+              {showScratchpad ? "Hide Scratchpad" : "Code / Notes Pad"}
+            </button>
           </div>
+
+          {hint && (
+            <div className="mt-4 rounded-[12px] border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] p-3.5 text-[13px] leading-[20px] text-[var(--grok-text-secondary)]">
+              <span className="font-semibold text-[var(--grok-warn)]">Hint: </span>
+              {hint}
+            </div>
+          )}
+        </div>
+
+        {/* Footer Navigation */}
+        <div className="flex items-center justify-between border-t border-[var(--grok-border-tertiary)] bg-[var(--grok-surface-elevated)] px-4 py-3">
+          <button
+            type="button"
+            onClick={() => setCurrentQuestionIndex(Math.max(0, currentQuestionIndex - 1))}
+            disabled={currentQuestionIndex === 0}
+            className="grok-btn-secondary px-3.5 py-1.5 text-[12px] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+            Previous
+          </button>
+
+          <span className="font-mono text-[12px] tabular-nums text-[var(--grok-text-tertiary)]">
+            {answeredQuestions.size} / {questions.length} answered
+          </span>
+
+          <button
+            type="button"
+            onClick={() =>
+              setCurrentQuestionIndex(Math.min(questions.length - 1, currentQuestionIndex + 1))
+            }
+            disabled={currentQuestionIndex >= questions.length - 1}
+            className="grok-btn-primary px-3.5 py-1.5 text-[12px] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Next
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
+
+      {/* Optional / Auto-Expanded Code & Notes Scratchpad */}
+      {showScratchpad && (
+        <div
+          className={`grok-panel p-4 ${
+            isDsaQuestion ? "border-[var(--grok-accent)]/50" : ""
+          }`}
+        >
+          <div className="mb-2.5 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-[12px] font-semibold text-[var(--grok-text-primary)]">
+                Code &amp; Architecture Scratchpad
+              </span>
+              {isDsaQuestion && (
+                <span className="grok-pill border-[var(--grok-accent)]/40 px-2 py-0.5 text-[10px] font-medium text-[var(--grok-accent)]">
+                  DSA Workspace
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setScratchpad("")}
+              className="text-[12px] text-[var(--grok-text-tertiary)] transition-colors hover:text-[var(--grok-text-primary)]"
+            >
+              Clear
+            </button>
+          </div>
+          <textarea
+            rows={isDsaQuestion ? 9 : 7}
+            value={scratchpad}
+            onChange={(e) => setScratchpad(e.target.value)}
+            placeholder={
+              isDsaQuestion
+                ? "// Write your algorithm, edge cases, and time/space complexity here..."
+                : "// Outline pseudocode, SQL queries, complexity analysis, or system components..."
+            }
+            className="w-full rounded-[10px] border border-[var(--grok-border-secondary)] bg-[var(--grok-surface-elevated)] p-3 font-mono text-[13px] leading-[20px] text-[var(--grok-text-primary)] placeholder:text-[var(--grok-text-tertiary)] focus:border-[var(--grok-border-primary)] focus:outline-none"
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -21,42 +21,13 @@
       {
         "name": "next"
       }
-    ],
-    "baseUrl": ".",
-    "paths": {
-      "@/*": [
-        "./*"
-      ],
-      "@/components/*": [
-        "frontend/components/*"
-      ],
-      "@/contexts/*": [
-        "frontend/contexts/*"
-      ],
-      "@/lib/*": [
-        "frontend/lib/*"
-      ],
-      "@/services/*": [
-        "backend/services/*"
-      ],
-      "@/models/*": [
-        "backend/models/*"
-      ],
-      "@/shared/*": [
-        "shared/*"
-      ],
-      "@/config/*": [
-        "config/*"
-      ]
-    }
+    ]
   },
   "include": [
     "next-env.d.ts",
     ".next/types/**/*.ts",
     "**/*.ts",
-    "**/*.tsx",
-    "**/*.js",
-    "**/*.jsx"
+    "**/*.tsx"
   ],
   "exclude": [
     "node_modules"

@@ -1,15 +1,7 @@
 {
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": {
-      "@/*": ["./*"],
-      "@/components/*": ["frontend/components/*"],
-      "@/contexts/*": ["frontend/contexts/*"],
-      "@/lib/*": ["frontend/lib/*"],
-      "@/services/*": ["backend/services/*"],
-      "@/models/*": ["backend/models/*"],
-      "@/shared/*": ["shared/*"],
-      "@/config/*": ["config/*"]
+      "@/*": ["./*"]
     }
   }
 }
